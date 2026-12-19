@@ -1,0 +1,52 @@
+# Works without a .env file: every value has a default below.
+# Values from .env (if present) override the defaults.
+x-db-env: &db-env
+  POSTGRES_DB: ${POSTGRES_DB:-flashcards}
+  POSTGRES_USER: ${POSTGRES_USER:-flashcards}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flashcards}
+
+services:
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - flashcards-net
+
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      <<: *db-env
+      DB_HOST: db
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-only-insecure-key}
+      DEBUG: ${DEBUG:-True}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - flashcards-net
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      <<: *db-env
+    volumes:
+      - flashcards_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+    networks:
+      - flashcards-net
+
+volumes:
+  flashcards_db_data:
+
+networks:
+  flashcards-net:
